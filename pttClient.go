@@ -81,31 +81,16 @@ func (ptt *PttClient) Login(account string, password string, revokeOthers bool) 
 		} else if bytes.Contains(ptt.Screen, []byte("密碼不對或無此帳號")) {
 			return AuthError
 		} else if bytes.Contains(ptt.Screen, []byte("請輸入代號")) {
-			accountByte := []byte(account)
-			for i := range accountByte {
-				err = ptt.conn.Send(accountByte[i : i+1])
-				if err != nil {
-					logError("send account", err)
-					return err
-				}
-				err = ptt.Read(6000 * time.Millisecond)
-				if err != nil {
-					logError("send account read", err)
-					return err
-				}
-			}
-			err = ptt.conn.Send([]byte("\r"))
+			// send the whole line in one frame, like term.ptt.cc does
+			err = ptt.conn.Send([]byte(account + "\r"))
 			if err != nil {
-				logError("send account enter", err)
+				logError("send account", err)
 				return err
 			}
 		} else if bytes.Contains(ptt.Screen, []byte("請輸入您的密碼")) {
-			passwordByte := []byte(password + "\r")
-			for i := range passwordByte {
-				if err = ptt.conn.Send(passwordByte[i : i+1]); err != nil {
-					logError("password send", err)
-					return err
-				}
+			if err = ptt.conn.Send([]byte(password + "\r")); err != nil {
+				logError("password send", err)
+				return err
 			}
 		} else if bytes.Contains(ptt.Screen, []byte("按任意鍵繼續")) {
 			err = ptt.conn.Send([]byte(" "))
