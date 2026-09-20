@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/joho/godotenv"
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 func init() {
@@ -110,6 +111,7 @@ func PollingMessages(account string, password string, revokeOthers bool, board s
 	defer cancel()
 
 	ptt := NewPttClient(ctx)
+	ptt.Debug = true
 	err := ptt.Connect()
 	if err != nil {
 		return
