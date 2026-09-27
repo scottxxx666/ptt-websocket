@@ -65,26 +65,31 @@ func (p *PttConnection) Read(duration time.Duration) ([]byte, error) {
 	return utf8, nil
 }
 
+// cursorLineBreak matches the cursor-position codes PTT uses as implicit
+// line breaks between screen rows.
+var cursorLineBreak = regexp.MustCompile(`\x1B\[\d+;[234]H`)
+
+// csiSequence matches any ECMA-48 (ANSI X3.64) CSI control sequence:
+// ESC '[' followed by parameter bytes (0x30-0x3F), intermediate bytes
+// (0x20-0x2F), and a final byte (0x40-0x7E). Matching the general form
+// instead of enumerating known codes means new PTT control codes get
+// consumed wholesale instead of leaking stray bytes into the decoded
+// screen text. See https://vt100.net/emu/ctrlseq_dec.html.
+var csiSequence = regexp.MustCompile(`\x1B\[[0-?]*[ -/]*[@-~]`)
+
 func cleanData(data []byte) []byte {
-	// Replace ANSI escape sequences with =ESC=.
-	data = regexp.MustCompile(`\x1B`).ReplaceAll(data, nil)
+	// Replace cursor-position codes that mean a new line before wiping
+	// out all other control sequences.
+	data = cursorLineBreak.ReplaceAll(data, []byte("\n"))
 
-	// Remove any remaining ANSI escape codes.
-	data = regexp.MustCompile(`\[[\d+;]*m`).ReplaceAll(data, nil)
-
-	// Replace any [21;2H, [1;3H to change line
-	data = regexp.MustCompile(`\[\d+;[234]H`).ReplaceAll(data, []byte("\n"))
-	data = regexp.MustCompile(`\[[\d;]*H`).ReplaceAll(data, nil)
+	// Consume any other CSI sequence whole.
+	data = csiSequence.ReplaceAll(data, nil)
 
 	// Remove carriage returns.
 	data = bytes.ReplaceAll(data, []byte{'\r'}, nil)
 
 	// Remove backspaces.
 	data = bytes.ReplaceAll(data, []byte{' ', '\x08'}, nil)
-
-	// remove [H [K
-	data = bytes.ReplaceAll(data, []byte("[K"), nil)
-	data = bytes.ReplaceAll(data, []byte("[H"), nil)
 
 	return data
 }
