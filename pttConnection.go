@@ -42,7 +42,9 @@ func (p *PttConnection) readWithTimeout(duration time.Duration) ([]byte, error) 
 	return data, nil
 }
 
-// keep websocket reading until message size less than 1024
+// keep websocket reading until outside a DEC 2026 synchronized-output block
+// (ESC[?2026h ... ESC[?2026l): PTT uses that pair to mark "screen not
+// finished redrawing yet", so being inside one means the screen isn't done.
 func (p *PttConnection) Read(duration time.Duration) ([]byte, error) {
 	var all []byte
 	for {
@@ -51,7 +53,7 @@ func (p *PttConnection) Read(duration time.Duration) ([]byte, error) {
 			return nil, err
 		}
 		all = append(all, data...)
-		if len(data) < 1024 {
+		if !inSyncOutput(all) {
 			break
 		}
 	}
@@ -76,6 +78,30 @@ var cursorLineBreak = regexp.MustCompile(`\x1B\[\d+;[234]H`)
 // consumed wholesale instead of leaking stray bytes into the decoded
 // screen text. See https://vt100.net/emu/ctrlseq_dec.html.
 var csiSequence = regexp.MustCompile(`\x1B\[[0-?]*[ -/]*[@-~]`)
+
+// syncOutputStart and syncOutputEnd are the DEC 2026 synchronized-output
+// markers PTT wraps an in-progress screen redraw in.
+var syncOutputStart = []byte("\x1B[?2026h")
+var syncOutputEnd = []byte("\x1B[?2026l")
+
+// inSyncOutput reports whether data ends with an unclosed synchronized-output
+// block, i.e. a syncOutputStart with no matching syncOutputEnd after it.
+func inSyncOutput(data []byte) bool {
+	open := false
+	for i := 0; i < len(data); {
+		switch {
+		case bytes.HasPrefix(data[i:], syncOutputStart):
+			open = true
+			i += len(syncOutputStart)
+		case bytes.HasPrefix(data[i:], syncOutputEnd):
+			open = false
+			i += len(syncOutputEnd)
+		default:
+			i++
+		}
+	}
+	return open
+}
 
 func cleanData(data []byte) []byte {
 	// Replace cursor-position codes that mean a new line before wiping
