@@ -5,7 +5,6 @@ import (
 	"context"
 	"golang.org/x/text/transform"
 	"io"
-	"net/http"
 	"nhooyr.io/websocket"
 	"regexp"
 	"time"
@@ -18,14 +17,6 @@ type PttConnection struct {
 
 func NewPttConnection(ctx context.Context) *PttConnection {
 	return &PttConnection{ctx: ctx}
-}
-
-func (p *PttConnection) Connect() (err error) {
-	p.conn, _, err = websocket.Dial(p.ctx, "wss://ws.ptt.cc/bbs", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{"https://term.ptt.cc"}}})
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 func (p *PttConnection) Close() {

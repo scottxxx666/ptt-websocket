@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -14,7 +16,6 @@ import (
 func init() {
 	if err := godotenv.Load(); err != nil {
 		panic(err)
-		return
 	}
 }
 
@@ -25,7 +26,15 @@ func main() {
 		}
 	}()
 
-	PollingMessages(os.Getenv("account"), os.Getenv("password"), false, os.Getenv("board"), os.Getenv("article"))
+	PollingMessages(os.Getenv("account"), os.Getenv("password"), false, os.Getenv("board"), os.Getenv("article"), true,
+		nil,
+		func(messages []Message) {
+			for _, m := range messages {
+				fmt.Printf("%s: %s %s\n", m.User, m.Message, m.Time)
+			}
+		},
+		func(msg string) { fmt.Println(msg) },
+	)
 	// PushMessage(os.Getenv("account"), os.Getenv("password"), os.Getenv("board"), os.Getenv("article"), "你好ㄚ1c!@#$%^&*()")
 	// TryPushAndPull(os.Getenv("account"), os.Getenv("password"), false, os.Getenv("board"), os.Getenv("article"))
 }
@@ -63,7 +72,11 @@ func TryPushAndPull(account string, password string, revoke bool, board string, 
 	}()
 
 	go func() {
-		err = ptt.PullMessages(board, article)
+		err = ptt.PullMessages(board, article, func(messages []Message) {
+			for _, m := range messages {
+				fmt.Printf("%s: %s %s\n", m.User, m.Message, m.Time)
+			}
+		})
 		if err != nil {
 			if errors.Is(err, WrongArticleIdError) {
 				fmt.Println("找不到這個文章代碼(AID)，可能是文章已消失，或是你找錯看板了")
@@ -99,45 +112,5 @@ func PushMessage(account string, password string, board string, article string, 
 	err = ptt.PushMessage(message)
 	if err != nil {
 		fmt.Println(err)
-	}
-}
-
-func logError(msg string, e error) {
-	fmt.Println(msg, e)
-}
-
-func PollingMessages(account string, password string, revokeOthers bool, board string, article string) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-
-	ptt := NewPttClient(ctx)
-	ptt.Debug = true
-	err := ptt.Connect()
-	if err != nil {
-		return
-	}
-	defer ptt.Close()
-
-	err = ptt.Login(account, password, revokeOthers)
-	if err != nil {
-		if errors.Is(err, AuthError) {
-			fmt.Println("密碼不對或無此帳號")
-			return
-		} else if errors.Is(err, NotFinishArticleError) {
-			fmt.Println("有文章尚未完成，請先登入後暫存或捨棄再使用 PTT Chat")
-			return
-		} else if errors.Is(err, PttOverloadError) {
-			fmt.Println("系統過載, 請稍後再來")
-			return
-		}
-		return
-	}
-
-	err = ptt.PullMessages(board, article)
-	if err != nil {
-		if errors.Is(err, WrongArticleIdError) {
-			fmt.Println("找不到這個文章代碼(AID)，可能是文章已消失，或是你找錯看板了")
-		}
-		return
 	}
 }
