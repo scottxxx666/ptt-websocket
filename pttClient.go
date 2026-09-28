@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"sync"
 	"time"
 )
@@ -136,7 +137,7 @@ func (ptt *PttClient) Read(duration time.Duration) error {
 	return err
 }
 
-func (ptt *PttClient) PullMessages(board string, article string) error {
+func (ptt *PttClient) PullMessages(board string, article string, onMessages func([]Message)) error {
 	var lastMessage *Message
 	var msgId int32 = 1
 	for {
@@ -161,9 +162,7 @@ func (ptt *PttClient) PullMessages(board string, article string) error {
 		ptt.lock.Unlock()
 		if len(messages) > 0 {
 			lastMessage = &messages[len(messages)-1]
-		}
-		for i := 0; i < len(messages); i++ {
-			fmt.Printf("%s: %s %s\n", messages[i].User, messages[i].Message, messages[i].Time)
+			onMessages(messages)
 		}
 
 		time.Sleep(1 * time.Second)
@@ -358,25 +357,31 @@ func (ptt *PttClient) EnterBoard(board string) (err error) {
 	return nil
 }
 
+// pushTail matches the optional IP and the MM/DD HH:MM timestamp that end a push line.
+var pushTail = regexp.MustCompile(`\s+(?:(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]*:[0-9a-fA-F:]+)\s+)?(\d{2}/\d{2} \d{2}:\d{2})\s*$`)
+
 func parseMessage(l []byte, i int32) (*Message, error) {
-	var t time.Time
-	var err error
 	if len(l) < 11 || (!bytes.Equal(l[0:4], []byte("推 ")) && !bytes.Equal(l[0:4], []byte("噓 ")) && !bytes.Equal(l[0:4], []byte("→ "))) {
 		fmt.Printf("not message line: %s\n", l)
 		return nil, errors.New("not message line")
 	}
-	date := l[len(l)-11:]
-	t, err = time.Parse("01/02 15:04", string(date))
+
+	tail := pushTail.FindSubmatchIndex(l)
+	if tail == nil {
+		fmt.Printf("not message line: %s\n", l)
+		return nil, errors.New("not message line")
+	}
+	t, err := time.Parse("01/02 15:04", string(l[tail[2]:tail[3]]))
 	if err != nil {
 		fmt.Printf("parse time error %s \n", err)
 		fmt.Printf("error line: %s\n", l)
 		t = time.Now()
 	}
+	body := l[:tail[0]]
 
-	space := bytes.Index(l, []byte(" "))
-	colon := bytes.Index(l, []byte(":"))
-	user := l[space+1 : colon]
-	if colon+2 > len(l)-11 {
+	space := bytes.Index(body, []byte(" "))
+	colon := bytes.Index(body, []byte(":"))
+	if colon < 0 || colon+2 > len(body) {
 		fmt.Printf("not message line: %s\n", l)
 		return nil, errors.New("not message line")
 	}
@@ -384,8 +389,8 @@ func parseMessage(l []byte, i int32) (*Message, error) {
 	return &Message{
 		Id:      i,
 		Time:    t,
-		User:    string(bytes.TrimRight(user, " ")),
-		Message: string(bytes.TrimRight(l[colon+2:len(l)-11], " ")),
+		User:    string(bytes.TrimRight(body[space+1:colon], " ")),
+		Message: string(bytes.TrimRight(body[colon+2:], " ")),
 	}, nil
 }
 
