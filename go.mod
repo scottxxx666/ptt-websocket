@@ -1,6 +1,6 @@
 module ptt-websocket
 
-go 1.20
+go 1.25
 
 require (
 	github.com/joho/godotenv v1.5.1
@@ -10,5 +10,5 @@ require (
 
 require (
 	github.com/gobwas/ws v1.1.0 // indirect
-	github.com/klauspost/compress v1.10.3 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 )
